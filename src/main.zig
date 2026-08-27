@@ -48,8 +48,8 @@ pub fn main(init: std.process.Init) !void {
     // WindowShouldClose will return true if the user presses ESC.
     while (!rl.windowShouldClose()) {
         const x_axis = @as(f32, @floatFromInt(@intFromBool(rl.isKeyDown(.w) or rl.isKeyDown(.up)))) * 0.1 - @as(f32, @floatFromInt(@intFromBool(rl.isKeyDown(.s) or rl.isKeyDown(.down)))) * 0.1;
-        const y_axis = @as(f32, @floatFromInt(@intFromBool(rl.isKeyDown(.a) or rl.isKeyDown(.left)))) * 0.1 -
-            @as(f32, @floatFromInt(@intFromBool(rl.isKeyDown(.d) or rl.isKeyDown(.right)))) * 0.1;
+        const y_axis = @as(f32, @floatFromInt(@intFromBool(rl.isKeyDown(.d) or rl.isKeyDown(.right)))) * 0.1 -
+            @as(f32, @floatFromInt(@intFromBool(rl.isKeyDown(.a) or rl.isKeyDown(.left)))) * 0.1;
         rl.updateCameraPro(
             &camera,
             rl.Vector3{
