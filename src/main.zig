@@ -4,45 +4,70 @@ const Io = std.Io;
 const stealth = @import("stealth");
 const rl = @import("raylib");
 
-const window_width = 800;
-const window_height = 450;
-
 pub fn main(init: std.process.Init) !void {
-    // Prints to stderr, unbuffered, ignoring potential errors.
-    std.debug.print("All your {s} are belong to us.\n", .{"codebase"});
+    const window_width = 800;
+    const window_height = 450;
+    const max_columns = 20;
 
-    // This is appropriate for anything that lives as long as the process.
     const arena: std.mem.Allocator = init.arena.allocator();
+    _ = arena; // autofix
+    const io = init.io;
+    _ = io; // autofix
 
-    // Accessing command line arguments:
-    const args = try init.minimal.args.toSlice(arena);
-    for (args) |arg| {
-        std.log.info("arg: {s}", .{arg});
+    var camera: rl.Camera = .{
+        .position = rl.Vector3{ .x = 0.0, .y = 2.0, .z = 4.0 }, // Camera position
+        .target = rl.Vector3{ .x = 0.0, .y = 2.0, .z = 0.0 }, // Camera looking at point
+        .up = rl.Vector3{ .x = 0.0, .y = 1.0, .z = 0.0 }, // Camera up vector (rotation towards target)
+        .fovy = 60.0, // Camera field-of-view Y
+        .projection = .perspective, // Camera projection type
+    };
+
+    const camera_mode: rl.CameraMode = .first_person;
+    var heights: [max_columns]f32 = @splat(0);
+    var positions: [max_columns]rl.Vector3 = @splat(.{ .x = 0, .y = 0, .z = 0 });
+    var colors: [max_columns]rl.Color = @splat(.{ .r = 0, .g = 0, .b = 0, .a = 0 });
+
+    for (0..max_columns) |i| {
+        heights[i] = @floatFromInt(rl.getRandomValue(1, 12));
+        positions[i] = .{
+            .x = @floatFromInt(rl.getRandomValue(-15, 15)),
+            .y = heights[i] / 2.0,
+            .z = @floatFromInt(rl.getRandomValue(-15, 15)),
+        };
+        colors[i] = .{
+            .r = @intCast(rl.getRandomValue(20, 255)),
+            .g = @intCast(rl.getRandomValue(10, 55)),
+            .b = 30,
+            .a = 255,
+        };
     }
 
-    // In order to do I/O operations need an `Io` instance.
-    const io = init.io;
 
-    // Stdout is for the actual output of your application, for example if you
-    // are implementing gzip, then only the compressed bytes should be sent to
-    // stdout, not any debugging messages.
-    var stdout_buffer: [1024]u8 = undefined;
-    var stdout_file_writer: Io.File.Writer = .init(.stdout(), io, &stdout_buffer);
-    const stdout_writer = &stdout_file_writer.interface;
-
-    try stealth.printAnotherMessage(stdout_writer);
-
-    try stdout_writer.flush(); // Don't forget to flush!
     rl.setConfigFlags(.{ .window_resizable = true, .window_highdpi = true });
     rl.initWindow(window_width, window_height, "portapong");
     rl.setTargetFPS(60);
+    rl.disableCursor();
 
     // WindowShouldClose will return true if the user presses ESC.
     while (!rl.windowShouldClose()) {
-        rl.beginDrawing();
-        rl.clearBackground(rl.Color.black);
+        rl.updateCamera(&camera, camera_mode);
 
-        rl.drawRectangle(0, 0, 100, 100, .{ .r = 0x18, .g = 0x18, .b = 0x18, .a = 0xFF });
+        rl.beginDrawing();
+        rl.clearBackground(rl.Color.ray_white);
+        rl.beginMode3D(camera);
+
+        rl.drawPlane(rl.Vector3{ .x=0.0, .y= 0.0, .z = 0.0 }, rl.Vector2{ .x=32.0, .y= 32.0 }, rl.Color.light_gray); // Draw ground
+        rl.drawCube(rl.Vector3{ .x=-16.0, .y= 2.5, .z = 0.0 }, 1.0, 5.0, 32.0, rl.Color.blue); // Draw a blue wall
+        rl.drawCube(rl.Vector3{ .x=16.0, .y= 2.5, .z = 0.0 }, 1.0, 5.0, 32.0, rl.Color.lime); // Draw a green wall
+        rl.drawCube(rl.Vector3{ .x=0.0, .y= 2.5, .z = 16.0 }, 32.0, 5.0, 1.0, rl.Color.gold); // Draw a yellow wall
+        // Draw some cubes around
+        for (0..max_columns) |i| {
+            rl.drawCube(positions[i], 2.0, heights[i], 2.0, colors[i]);
+            rl.drawCubeWires(positions[i], 2.0, heights[i], 2.0, rl.Color.maroon);
+        }
+
+        rl.endMode3D();
+
         rl.endDrawing();
     }
     rl.closeWindow();
