@@ -2,6 +2,10 @@ const std = @import("std");
 const Io = std.Io;
 
 const stealth = @import("stealth");
+const rl = @import("raylib");
+
+const window_width = 800;
+const window_height = 450;
 
 pub fn main(init: std.process.Init) !void {
     // Prints to stderr, unbuffered, ignoring potential errors.
@@ -29,6 +33,19 @@ pub fn main(init: std.process.Init) !void {
     try stealth.printAnotherMessage(stdout_writer);
 
     try stdout_writer.flush(); // Don't forget to flush!
+    rl.setConfigFlags(.{ .window_resizable = true, .window_highdpi = true });
+    rl.initWindow(window_width, window_height, "portapong");
+    rl.setTargetFPS(60);
+
+    // WindowShouldClose will return true if the user presses ESC.
+    while (!rl.windowShouldClose()) {
+        rl.beginDrawing();
+        rl.clearBackground(rl.Color.black);
+
+        rl.drawRectangle(0, 0, 100, 100, .{ .r = 0x18, .g = 0x18, .b = 0x18, .a = 0xFF });
+        rl.endDrawing();
+    }
+    rl.closeWindow();
 }
 
 test "simple test" {
