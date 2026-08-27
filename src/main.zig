@@ -21,8 +21,6 @@ pub fn main(init: std.process.Init) !void {
         .fovy = 60.0, // Camera field-of-view Y
         .projection = .perspective, // Camera projection type
     };
-
-    const camera_mode: rl.CameraMode = .first_person;
     var heights: [max_columns]f32 = @splat(0);
     var positions: [max_columns]rl.Vector3 = @splat(.{ .x = 0, .y = 0, .z = 0 });
     var colors: [max_columns]rl.Color = @splat(.{ .r = 0, .g = 0, .b = 0, .a = 0 });
@@ -42,7 +40,6 @@ pub fn main(init: std.process.Init) !void {
         };
     }
 
-
     rl.setConfigFlags(.{ .window_resizable = true, .window_highdpi = true });
     rl.initWindow(window_width, window_height, "portapong");
     rl.setTargetFPS(60);
@@ -50,16 +47,32 @@ pub fn main(init: std.process.Init) !void {
 
     // WindowShouldClose will return true if the user presses ESC.
     while (!rl.windowShouldClose()) {
-        rl.updateCamera(&camera, camera_mode);
+        const x_axis = @as(f32, @floatFromInt(@intFromBool(rl.isKeyDown(.w) or rl.isKeyDown(.up)))) * 0.1 - @as(f32, @floatFromInt(@intFromBool(rl.isKeyDown(.s) or rl.isKeyDown(.down)))) * 0.1;
+        const y_axis = @as(f32, @floatFromInt(@intFromBool(rl.isKeyDown(.a) or rl.isKeyDown(.left)))) * 0.1 -
+            @as(f32, @floatFromInt(@intFromBool(rl.isKeyDown(.d) or rl.isKeyDown(.right)))) * 0.1;
+        rl.updateCameraPro(
+            &camera,
+            rl.Vector3{
+                .x = x_axis,
+                .y = y_axis,
+                .z = 0.0,
+            },
+            rl.Vector3{
+                .x = rl.getMouseDelta().x * 0.05, // Rotation: yaw
+                .y = rl.getMouseDelta().y * 0.05, // Rotation: pitch
+                .z = 0.0, // Rotation: roll
+            },
+            rl.getMouseWheelMove() * 2.0,
+        ); // Move to target (zoom)
 
         rl.beginDrawing();
         rl.clearBackground(rl.Color.ray_white);
         rl.beginMode3D(camera);
 
-        rl.drawPlane(rl.Vector3{ .x=0.0, .y= 0.0, .z = 0.0 }, rl.Vector2{ .x=32.0, .y= 32.0 }, rl.Color.light_gray); // Draw ground
-        rl.drawCube(rl.Vector3{ .x=-16.0, .y= 2.5, .z = 0.0 }, 1.0, 5.0, 32.0, rl.Color.blue); // Draw a blue wall
-        rl.drawCube(rl.Vector3{ .x=16.0, .y= 2.5, .z = 0.0 }, 1.0, 5.0, 32.0, rl.Color.lime); // Draw a green wall
-        rl.drawCube(rl.Vector3{ .x=0.0, .y= 2.5, .z = 16.0 }, 32.0, 5.0, 1.0, rl.Color.gold); // Draw a yellow wall
+        rl.drawPlane(rl.Vector3{ .x = 0.0, .y = 0.0, .z = 0.0 }, rl.Vector2{ .x = 32.0, .y = 32.0 }, rl.Color.light_gray); // Draw ground
+        rl.drawCube(rl.Vector3{ .x = -16.0, .y = 2.5, .z = 0.0 }, 1.0, 5.0, 32.0, rl.Color.blue); // Draw a blue wall
+        rl.drawCube(rl.Vector3{ .x = 16.0, .y = 2.5, .z = 0.0 }, 1.0, 5.0, 32.0, rl.Color.lime); // Draw a green wall
+        rl.drawCube(rl.Vector3{ .x = 0.0, .y = 2.5, .z = 16.0 }, 32.0, 5.0, 1.0, rl.Color.gold); // Draw a yellow wall
         // Draw some cubes around
         for (0..max_columns) |i| {
             rl.drawCube(positions[i], 2.0, heights[i], 2.0, colors[i]);
