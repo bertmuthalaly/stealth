@@ -50,6 +50,8 @@ pub fn main(init: std.process.Init) !void {
         const x_axis = @as(f32, @floatFromInt(@intFromBool(rl.isKeyDown(.w) or rl.isKeyDown(.up)))) * 0.1 - @as(f32, @floatFromInt(@intFromBool(rl.isKeyDown(.s) or rl.isKeyDown(.down)))) * 0.1;
         const y_axis = @as(f32, @floatFromInt(@intFromBool(rl.isKeyDown(.d) or rl.isKeyDown(.right)))) * 0.1 -
             @as(f32, @floatFromInt(@intFromBool(rl.isKeyDown(.a) or rl.isKeyDown(.left)))) * 0.1;
+        const fire = rl.isMouseButtonDown(.left);
+        const view_dir = rl.math.vector3Normalize(rl.math.vector3Subtract(camera.target, camera.position));
         rl.updateCameraPro(
             &camera,
             rl.Vector3{
@@ -77,6 +79,19 @@ pub fn main(init: std.process.Init) !void {
         for (0..max_columns) |i| {
             rl.drawCube(positions[i], 2.0, heights[i], 2.0, colors[i]);
             rl.drawCubeWires(positions[i], 2.0, heights[i], 2.0, rl.Color.maroon);
+        }
+        if (fire) {
+            rl.drawCylinderEx(.{.x = camera.position.x + (view_dir.x * 0.2), .y = camera.position.y - 1.0 + (view_dir.y * 0.2), .z = camera.position.z + (view_dir.z * 0.2)}, camera.target,
+                0.1, 0.1, 16, .black);
+            var collisions: [max_columns]rl.RayCollision = @splat(rl.RayCollision{.distance = 0, .hit = false, .normal = .{ .x = 1.0, .y = 0, .z = 0 }, .point = .{ .x = 0, .y = 0,.z = 0 }});
+            for (0..max_columns) |i| {
+                collisions[i] = rl.getRayCollisionBox(.{.position = camera.position, .direction = view_dir }, 
+                    .{ .min = rl.math.vector3Add(positions[i], .{ .x = -1.0, .y = -heights[i] / 2.0, .z = -1.0 }), .max = rl.math.vector3Add(positions[i], .{ .x = 1.0, .y = heights[i] / 2.0, .z = 1.0 }) 
+                    });
+                if (collisions[i].hit) {
+                    std.debug.print("Hit column {any}!\n", .{i});
+                }
+            }
         }
 
         rl.endMode3D();
