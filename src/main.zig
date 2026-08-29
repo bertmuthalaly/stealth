@@ -111,6 +111,41 @@ fn drawRamp(pos: rl.Vector3, height: f32, direction: RampDirection, color: rl.Co
     rl.drawTriangle3D(a1, b1, c1, color);
 }
 
+const Box_Collidable = struct {
+    position: rl.Vector3,
+    dimensions: rl.Vector3
+};
+
+fn detect_hits(ray: rl.Ray, collidables: []Box_Collidable, out_hits: []rl.RayCollision) []rl.RayCollision {
+
+    for (0..collidables.len) |i| {
+        out_hits[i] = rl.getRayCollisionBox(ray, .{
+            .min = rl.math.vector3Subtract(collidables[i].position, rl.math.vector3Scale(collidables[i].dimensions, 0.5)),
+            .max = rl.math.vector3Add(collidables[i].position, rl.math.vector3Scale(collidables[i].dimensions, 0.5)),
+        });
+        if (out_hits[i].hit) {
+            std.debug.print("Hit column {any}!\n", .{i});
+        }
+    }
+    return out_hits;
+}
+
+fn get_closest_hit(hits: []rl.RayCollision) rl.RayCollision {
+    var closest : rl.RayCollision = rl.RayCollision{
+        .distance = std.math.floatMax(f32),
+        .hit = false,
+        .normal = .{ .x = 1.0, .y = 0, .z = 0 },
+        .point = .{ .x = 0, .y = 0, .z = 0 },
+    };
+    for (0..hits.len) |i| {
+        if (hits[i].hit and hits[i].distance < closest.distance) {
+            closest = hits[i];
+        }
+    }
+
+    return closest;
+}
+
 pub fn main() !void {
     const window_width = 800;
     const window_height = 450;
@@ -131,7 +166,10 @@ pub fn main() !void {
     rl.initWindow(window_width, window_height, "portapong");
     rl.setTargetFPS(60);
     rl.disableCursor();
-
+    
+    var collidables : [1]Box_Collidable = @splat(Box_Collidable{.position = .{ .x = 0.0, .y = 0.0, .z = 0.0 }, 
+        .dimensions = .{ .x = 2.0, .y = 2.0, .z = 2.0 }});
+    
     // WindowShouldClose will return true if the user presses ESC.
     while (!rl.windowShouldClose()) {
         const x_axis = @as(f32, @floatFromInt(@intFromBool(rl.isKeyDown(.w) or rl.isKeyDown(.up)))) * 0.1 - @as(f32, @floatFromInt(@intFromBool(rl.isKeyDown(.s) or rl.isKeyDown(.down)))) * 0.1;
@@ -174,26 +212,28 @@ pub fn main() !void {
                 }
             }
         }
+        for (0..collidables.len) |i| {
+            rl.drawCube(collidables[i].position, collidables[i].dimensions.x, collidables[i].dimensions.y, collidables[i].dimensions.z, rl.Color.red);
+        }
         if (fire) {
             rl.drawCylinderEx(.{
                 .x = camera.position.x + (view_dir.x * 0.2),
                 .y = camera.position.y - 1.0 + (view_dir.y * 0.2),
                 .z = camera.position.z + (view_dir.z * 0.2),
             }, camera.target, 0.1, 0.1, 16, .black);
-            var collisions: [max_columns]rl.RayCollision = @splat(rl.RayCollision{
+
+            const ray : rl.Ray = .{ .position = camera.position, .direction = view_dir };
+            var in_hits : [collidables.len]rl.RayCollision = @splat(rl.RayCollision{
                 .distance = 0,
                 .hit = false,
                 .normal = .{ .x = 1.0, .y = 0, .z = 0 },
                 .point = .{ .x = 0, .y = 0, .z = 0 },
             });
-            for (0..max_columns) |i| {
-                collisions[i] = rl.getRayCollisionBox(.{ .position = camera.position, .direction = view_dir }, .{
-                    .min = rl.math.vector3Add(positions[i], .{ .x = -1.0, .y = -heights[i] / 2.0, .z = -1.0 }),
-                    .max = rl.math.vector3Add(positions[i], .{ .x = 1.0, .y = heights[i] / 2.0, .z = 1.0 }),
-                });
-                if (collisions[i].hit) {
-                    std.debug.print("Hit column {any}!\n", .{i});
-                }
+            
+            const hits = detect_hits(ray, &collidables, &in_hits);
+            const closest = get_closest_hit(hits);
+            if (closest.hit) {
+                std.debug.print("Closest hit at: {any} units\n", .{closest.distance});
             }
         }
 
