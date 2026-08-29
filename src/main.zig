@@ -4,15 +4,120 @@ const Io = std.Io;
 const stealth = @import("stealth");
 const rl = @import("raylib");
 
-pub fn main(init: std.process.Init) !void {
+const map = @embedFile("map.txt");
+
+const map_type = [16][16]block_type;
+
+const block_type = enum {
+    ramp_north,
+    ramp_east,
+    ramp_south,
+    ramp_west,
+
+    empty,
+    platform,
+    block,
+
+    wall_lat,
+    wall_long,
+};
+
+fn parseMap(map_string: []const u8, map_data: *map_type) void {
+    var lines = std.mem.splitAny(u8, map_string, "\n");
+
+    var j: usize = 0;
+    while (lines.next()) |line| {
+        for (0.., line) |i, c| {
+            std.debug.print("i: {d}, j: {d}, c: {c}\n", .{ i, j, c });
+            map_data[j][i] = switch (c) {
+                'x' => .platform,
+                'H' => .block,
+                '0' => .empty,
+                '^' => .ramp_north,
+                '>' => .ramp_east,
+                'v' => .ramp_south,
+                '<' => .ramp_west,
+                '|' => .wall_long,
+                '-' => .wall_lat,
+                else => continue,
+            };
+        }
+        j += 1;
+    }
+}
+
+pub const RampDirection = enum { north, south, east, west };
+
+fn drawRamp(pos: rl.Vector3, height: f32, direction: RampDirection, color: rl.Color) void {
+    const x0 = pos.x;
+    const x1 = pos.x + 1.0;
+    const y0 = pos.y;
+    const y1 = pos.y + height;
+    const z0 = pos.z;
+    const z1 = pos.z + 1.0;
+
+    // four corners of the unit cell at ground level
+    const p00 = rl.Vector3{ .x = x0, .y = y0, .z = z0 };
+    const p10 = rl.Vector3{ .x = x1, .y = y0, .z = z0 };
+    const p11 = rl.Vector3{ .x = x1, .y = y0, .z = z1 };
+    const p01 = rl.Vector3{ .x = x0, .y = y0, .z = z1 };
+
+    // a0/a1 = the low edge (ground level), b0/b1 = the high edge (also ground level,
+    // gets raised into c0/c1). Which pair is which depends on facing.
+    var a0: rl.Vector3 = undefined;
+    var a1: rl.Vector3 = undefined;
+    var b0: rl.Vector3 = undefined;
+    var b1: rl.Vector3 = undefined;
+    switch (direction) {
+        .east => {
+            a0 = p00;
+            a1 = p01;
+            b0 = p10;
+            b1 = p11;
+        }, // rises toward +x
+        .west => {
+            a0 = p10;
+            a1 = p11;
+            b0 = p00;
+            b1 = p01;
+        }, // rises toward -x
+        .south => {
+            a0 = p00;
+            a1 = p10;
+            b0 = p01;
+            b1 = p11;
+        }, // rises toward +z
+        .north => {
+            a0 = p01;
+            a1 = p11;
+            b0 = p00;
+            b1 = p10;
+        }, // rises toward -z
+    }
+    const c0 = rl.Vector3{ .x = b0.x, .y = y1, .z = b0.z };
+    const c1 = rl.Vector3{ .x = b1.x, .y = y1, .z = b1.z };
+
+    // slope (the ramp surface)
+    rl.drawTriangle3D(c0, a0, a1, color);
+    rl.drawTriangle3D(c0, a1, c1, color);
+    // bottom
+    rl.drawTriangle3D(a0, b0, b1, color);
+    rl.drawTriangle3D(a0, b1, a1, color);
+    // back wall
+    rl.drawTriangle3D(b0, c0, c1, color);
+    rl.drawTriangle3D(b0, c1, b1, color);
+    // end caps
+    rl.drawTriangle3D(a0, c0, b0, color);
+    rl.drawTriangle3D(a1, b1, c1, color);
+}
+
+pub fn main() !void {
     const window_width = 800;
     const window_height = 450;
-    const max_columns = 20;
 
-    const arena: std.mem.Allocator = init.arena.allocator();
-    _ = arena; // autofix
-    const io = init.io;
-    _ = io; // autofix
+    const level_height = 5.0;
+    var map_data: map_type = @splat(@splat(.empty));
+    parseMap(map, &map_data);
 
     var camera: rl.Camera = .{
         .position = rl.Vector3{ .x = 0.0, .y = 2.0, .z = 4.0 }, // Camera position
@@ -21,24 +126,6 @@ pub fn main(init: std.process.Init) !void {
         .fovy = 60.0, // Camera field-of-view Y
         .projection = .perspective, // Camera projection type
     };
-    var heights: [max_columns]f32 = @splat(0);
-    var positions: [max_columns]rl.Vector3 = @splat(.{ .x = 0, .y = 0, .z = 0 });
-    var colors: [max_columns]rl.Color = @splat(.{ .r = 0, .g = 0, .b = 0, .a = 0 });
-
-    for (0..max_columns) |i| {
-        heights[i] = @floatFromInt(rl.getRandomValue(1, 12));
-        positions[i] = .{
-            .x = @floatFromInt(rl.getRandomValue(-15, 15)),
-            .y = heights[i] / 2.0,
-            .z = @floatFromInt(rl.getRandomValue(-15, 15)),
-        };
-        colors[i] = .{
-            .r = @intCast(rl.getRandomValue(20, 255)),
-            .g = @intCast(rl.getRandomValue(10, 55)),
-            .b = 30,
-            .a = 255,
-        };
-    }
 
     rl.setConfigFlags(.{ .window_resizable = true, .window_highdpi = true });
     rl.initWindow(window_width, window_height, "portapong");
@@ -52,6 +139,7 @@ pub fn main(init: std.process.Init) !void {
             @as(f32, @floatFromInt(@intFromBool(rl.isKeyDown(.a) or rl.isKeyDown(.left)))) * 0.1;
         const fire = rl.isMouseButtonDown(.left);
         const view_dir = rl.math.vector3Normalize(rl.math.vector3Subtract(camera.target, camera.position));
+            @as(f32, @floatFromInt(@intFromBool(rl.isKeyDown(.d) or rl.isKeyDown(.right)))) * 0.1;
         rl.updateCameraPro(
             &camera,
             rl.Vector3{
@@ -71,14 +159,21 @@ pub fn main(init: std.process.Init) !void {
         rl.clearBackground(rl.Color.ray_white);
         rl.beginMode3D(camera);
 
-        rl.drawPlane(rl.Vector3{ .x = 0.0, .y = 0.0, .z = 0.0 }, rl.Vector2{ .x = 32.0, .y = 32.0 }, rl.Color.light_gray); // Draw ground
-        rl.drawCube(rl.Vector3{ .x = -16.0, .y = 2.5, .z = 0.0 }, 1.0, 5.0, 32.0, rl.Color.blue); // Draw a blue wall
-        rl.drawCube(rl.Vector3{ .x = 16.0, .y = 2.5, .z = 0.0 }, 1.0, 5.0, 32.0, rl.Color.lime); // Draw a green wall
-        rl.drawCube(rl.Vector3{ .x = 0.0, .y = 2.5, .z = 16.0 }, 32.0, 5.0, 1.0, rl.Color.gold); // Draw a yellow wall
-        // Draw some cubes around
-        for (0..max_columns) |i| {
-            rl.drawCube(positions[i], 2.0, heights[i], 2.0, colors[i]);
-            rl.drawCubeWires(positions[i], 2.0, heights[i], 2.0, rl.Color.maroon);
+        for (map_data, 0..) |row, j| {
+            for (row, 0..) |cell, i| {
+                const position: rl.Vector3 = .{ .x = @floatFromInt(i), .y = 0.0, .z = @floatFromInt(j) };
+                switch (cell) {
+                    .block => rl.drawCube(position, 1.0, level_height, 1.0, .{ .r = 0x00, .g = 0xFF, .b = 0xFF, .a = 0xFF }),
+                    .platform => rl.drawPlane(position, .{ .x = 1, .y = 1 }, .{ .r = 0xFF, .g = 0x00, .b = 0xFF, .a = 0xFF }),
+                    .wall_lat => rl.drawCube(position, 1.0, level_height, 1.0, rl.Color.blue), // Draw a blue wall
+                    .wall_long => rl.drawCube(position, 1.0, level_height, 1.0, rl.Color.blue), // Draw a blue wall
+                    .ramp_north => drawRamp(position, level_height, .north, rl.Color.dark_purple),
+                    .ramp_east => drawRamp(position, level_height, .east, rl.Color.dark_purple),
+                    .ramp_south => drawRamp(position, level_height, .south, rl.Color.dark_purple),
+                    .ramp_west => drawRamp(position, level_height, .west, rl.Color.dark_purple),
+                    .empty => continue,
+                }
+            }
         }
         if (fire) {
             rl.drawCylinderEx(.{.x = camera.position.x + (view_dir.x * 0.2), .y = camera.position.y - 1.0 + (view_dir.y * 0.2), .z = camera.position.z + (view_dir.z * 0.2)}, camera.target,
@@ -99,43 +194,4 @@ pub fn main(init: std.process.Init) !void {
         rl.endDrawing();
     }
     rl.closeWindow();
-}
-
-test "simple test" {
-    const gpa = std.testing.allocator;
-    var list: std.ArrayList(i32) = .empty;
-    defer list.deinit(gpa); // Try commenting this out and see if zig detects the memory leak!
-    try list.append(gpa, 42);
-    try std.testing.expectEqual(@as(i32, 42), list.pop());
-}
-
-test "fuzz example" {
-    try std.testing.fuzz({}, testOne, .{});
-}
-
-fn testOne(context: void, smith: *std.testing.Smith) !void {
-    _ = context;
-    // Try passing `--fuzz` to `zig build test` and see if it manages to fail this test case!
-
-    const gpa = std.testing.allocator;
-    var list: std.ArrayList(u8) = .empty;
-    defer list.deinit(gpa);
-    while (!smith.eos()) switch (smith.value(enum { add_data, dup_data })) {
-        .add_data => {
-            const slice = try list.addManyAsSlice(gpa, smith.value(u4));
-            smith.bytes(slice);
-        },
-        .dup_data => {
-            if (list.items.len == 0) continue;
-            if (list.items.len > std.math.maxInt(u32)) return error.SkipZigTest;
-            const len = smith.valueRangeAtMost(u32, 1, @min(32, list.items.len));
-            const off = smith.valueRangeAtMost(u32, 0, @intCast(list.items.len - len));
-            try list.appendSlice(gpa, list.items[off..][0..len]);
-            try std.testing.expectEqualSlices(
-                u8,
-                list.items[off..][0..len],
-                list.items[list.items.len - len ..],
-            );
-        },
-    };
 }

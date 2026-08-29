@@ -1,0 +1,16 @@
+|--------------|
+|xxxxxxxxxxxxxx|
+|xxx^^^^xxxxxxx|
+|xxxxxxxxxxxxxx|
+|xxxxxx0xxHxxxx|
+|xxxxxx0xxHxxxx|
+|xx0xxx0xxHxxxx|
+|xx0xxx0xxHxxxx|
+|xx0xxx0xxHxxxx|
+|xx0xxx0xxHxxxx|
+|xxxxxx0xxHxxxx|
+|xxxxxx0xxHxxxx|
+|xxxxxx0xxHxxxx|
+|xxxxxxxxxxxxxx|
+|xxxxxxxxxxxxxx|
+|--------------|
